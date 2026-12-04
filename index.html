@@ -261,8 +261,9 @@ async function onPin(p){
  if(mode==='setup1'){tmp=p;return gate('setup2')}
  if(mode==='setup2'){if(p!==tmp){shake();return gate('setup1','Les deux NIP ne correspondent pas. Recommence.')}
   busy=true;$('#gm').textContent='Création du coffre…';
-  try{const{vault,code}=await newVault(p);await setMeta('vault',vault);docs=[];tmp='';showApp();showCode(code)}
-  catch(e){gate('setup1','Impossible de créer le coffre sur cet appareil.')}finally{busy=false}return}
+  let step='chiffrement';
+  try{const{vault,code}=await newVault(p);step='stockage';await setMeta('vault',vault);docs=[];tmp='';showApp();showCode(code)}
+  catch(e){gate('setup1',`Impossible de créer le coffre (étape ${step} : ${errTxt(e)}). ${step==='stockage'?'Le navigateur refuse d’enregistrer des données. Vérifie que la navigation privée est désactivée et ouvre l’app dans Safari.':'Ouvre l’app dans Safari, à jour.'}`)}finally{busy=false}return}
  if(mode==='unlock'||mode==='old'){busy=true;$('#gm').textContent='Vérification…';
   let raw=null,legacy=null;
   try{const v=await getMeta('vault');if(v.v===2&&!v.pin){busy=false;$('#gm').textContent=G[mode][1];openRec(true);return}if(v.v===2)raw=await unwrap(p,v.pin);else{legacy=await derive(p,ub64(v.salt),v.iter);await dec(legacy,v.check)}}catch(e){raw=null;legacy=null}
@@ -281,6 +282,7 @@ async function onPin(p){
   try{const v=await getMeta('vault');v.pin=await wrap(p,dekRaw,ITER);await setMeta('vault',v);tmp='';const r=recovering;recovering=false;showApp();toast(r?'Nouveau NIP enregistré':'NIP changé')}
   catch(e){showApp();toast('Erreur : le NIP n’a pas été changé')}finally{busy=false}}
 }
+function errTxt(e){if(!e)return'erreur inconnue';const n=e.name||'',m=e.message||String(e);return(n&&!m.startsWith(n)?n+' – ':'')+m}
 async function loadDocs(){docs=[];let bad=0;for(const r of await allDocs()){try{docs.push(await dec(key,r))}catch(_){bad++}}if(bad)setTimeout(()=>toast(bad+' document(s) illisible(s)'),300)}
 $('#pad').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy)return;const v=b.dataset.k;last=Date.now();
  if(v==='del'){buf=buf.slice(0,-1);dots();return}
@@ -399,7 +401,10 @@ setInterval(()=>{if(key&&!busy&&$('#code').classList.contains('hid')&&Date.now()
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hidAt=Date.now();else if(key&&hidAt&&Date.now()-hidAt>30000)lock()});
 
 /* --- démarrage --- */
-(async()=>{await openDB();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(_){}
+(async()=>{
+ const okCrypto=!!(window.isSecureContext&&window.crypto&&crypto.subtle&&crypto.getRandomValues);
+ if(!okCrypto){gate('setup1');$('#gm').textContent='Ce navigateur ne permet pas le chiffrement ici. Ouvre l’adresse dans Safari (pas dans Messenger, Facebook ou une autre app).';$('#pad').classList.add('dim');return}
+ await openDB();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(_){}
  try{fails=(await getMeta('fails'))||{n:0,until:0};lastBk=(await getMeta('lastBk'))||0;const v=await getMeta('vault');gate(v?'unlock':'setup1');if(v&&v.v===2&&!v.pin)openRec(true);if(!DB)$('#gm').textContent='Attention : le stockage est indisponible ici, rien ne sera conservé.'}
  catch(_){gate('setup1')}})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
