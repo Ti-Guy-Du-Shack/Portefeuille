@@ -177,8 +177,8 @@ dt{color:var(--mute);font-size:14px}dd{margin:0;font-weight:600;overflow-wrap:an
 </div></section>
 
 <section id="rec" class="sheet hid"><form id="rf" class="wrap" autocomplete="off">
-<div class="sh"><button type="button" class="btn" id="rcancel">‹ Retour</button><h2>NIP oublié</h2></div>
-<p>Entre ta clé de secours de 24 caractères. Tu pourras ensuite choisir un nouveau NIP. Tes documents restent intacts.</p>
+<div class="sh"><button type="button" class="btn" id="rcancel">‹ Retour</button><h2 id="rtitle">NIP oublié</h2></div>
+<p id="rtext">Entre ta clé de secours de 24 caractères. Tu pourras ensuite choisir un nouveau NIP. Tes documents restent intacts.</p>
 <label for="rcode">Clé de secours</label>
 <input id="rcode" class="f" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX">
 <div class="hint" id="rmsg" aria-live="polite"></div>
@@ -265,7 +265,7 @@ async function onPin(p){
   catch(e){gate('setup1','Impossible de créer le coffre sur cet appareil.')}finally{busy=false}return}
  if(mode==='unlock'||mode==='old'){busy=true;$('#gm').textContent='Vérification…';
   let raw=null,legacy=null;
-  try{const v=await getMeta('vault');if(v.v===2)raw=await unwrap(p,v.pin);else{legacy=await derive(p,ub64(v.salt),v.iter);await dec(legacy,v.check)}}catch(e){raw=null;legacy=null}
+  try{const v=await getMeta('vault');if(v.v===2&&!v.pin){busy=false;$('#gm').textContent=G[mode][1];openRec(true);return}if(v.v===2)raw=await unwrap(p,v.pin);else{legacy=await derive(p,ub64(v.salt),v.iter);await dec(legacy,v.check)}}catch(e){raw=null;legacy=null}
   if(!raw&&!legacy){busy=false;fails.n++;if(fails.n>=5)fails.until=Date.now()+30000*2**Math.min(fails.n-5,8);try{await setMeta('fails',fails)}catch(_){}shake();$('#gm').textContent='NIP incorrect'+(fails.n>=3&&fails.n<5?` (encore ${5-fails.n} essai${5-fails.n>1?'s':''} avant une pause)`:'');chkLock();return}
   fails={n:0,until:0};try{await setMeta('fails',fails)}catch(_){}
   if(mode==='old'){busy=false;return gate('new1')}
@@ -289,7 +289,8 @@ $('#pad').addEventListener('click',e=>{const b=e.target.closest('button');if(!b|
  buf+=v;dots();if(buf.length===6){const p=buf;buf='';setTimeout(()=>{dots();onPin(p)},150)}});
 document.addEventListener('keydown',e=>{if($('#gate').classList.contains('hid')||!$('#dlg').classList.contains('hid')||!$('#rec').classList.contains('hid')||e.target.closest('input,textarea,select'))return;if(/^\d$/.test(e.key))$(`#pad [data-k="${e.key}"]`).click();else if(e.key==='Backspace')$('#pad [data-k="del"]').click()});
 $('#grest').addEventListener('click',()=>$('#bfile').click());
-$('#gforgot').addEventListener('click',()=>{$('#rcode').value='';$('#rmsg').textContent='';show('#rec')});
+function openRec(restored){$('#rcode').value='';$('#rmsg').textContent='';$('#rtitle').textContent=restored?'Ouvrir la sauvegarde':'NIP oublié';$('#rtext').textContent=restored?'Cette sauvegarde s’ouvre avec ta clé de secours (24 caractères). Tu choisiras ensuite ton NIP.':'Entre ta clé de secours de 24 caractères. Tu pourras ensuite choisir un nouveau NIP. Tes documents restent intacts.';show('#rec')}
+$('#gforgot').addEventListener('click',()=>openRec(false));
 $('#rcancel').addEventListener('click',()=>hide('#rec'));
 $('#rwipe').addEventListener('click',async()=>{if(await ask('Effacer tous les documents et le NIP de cet appareil et recommencer à neuf?','Tout effacer'))wipe()});
 $('#rf').addEventListener('submit',async e=>{e.preventDefault();const c=normCode($('#rcode').value),btn=$('#rgo');
@@ -359,9 +360,9 @@ $('#ef').addEventListener('submit',async e=>{e.preventDefault();if(!key||!edit)r
  catch(err){toast(err&&err.name==='QuotaExceededError'?'Espace plein : retire des photos':'Erreur d’enregistrement')}finally{btn.disabled=false}});
 
 /* --- réglages, sauvegarde --- */
-function setInfo(){$('#bkinfo').textContent=`Dernière sauvegarde : ${lastBk?fts(lastBk):'jamais'}. Le fichier reste chiffré : il s'ouvre avec le NIP ou la clé de secours en vigueur au moment de la sauvegarde. Choisis « Enregistrer dans Fichiers » et range-le dans iCloud Drive : c'est ta seule copie si le téléphone efface les données de l'app.`}
+function setInfo(){$('#bkinfo').textContent=`Dernière sauvegarde : ${lastBk?fts(lastBk):'jamais'}. Le fichier est chiffré et s'ouvre seulement avec la clé de secours en vigueur au moment de la sauvegarde, jamais avec le NIP : même volé, il reste illisible. Choisis « Enregistrer dans Fichiers » et range-le dans iCloud Drive : c'est ta seule copie si le téléphone efface les données de l'app.`}
 async function exportB(){
- try{const vault=await getMeta('vault'),recs=await allDocs(),n=new Date(),ds=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+ try{const cv=await getMeta('vault'),vault=cv&&cv.v===2?{v:2,rec:cv.rec}:cv,recs=await allDocs(),n=new Date(),ds=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
   const name=`portefeuille-sauvegarde-${ds}.json`,json=JSON.stringify({app:'portefeuille',v:1,date:n.toISOString(),vault,docs:recs});
   const file=new File([json],name,{type:'application/json'});
   if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file],title:'Sauvegarde du portefeuille'});
@@ -372,16 +373,16 @@ $('#bfile').addEventListener('change',async e=>{const f=e.target.files[0];e.targ
  const okIt=n=>Number(n)>=100000&&Number(n)<=5000000,str=x=>typeof x==='string';
  const okW=w=>w&&str(w.salt)&&str(w.iv)&&str(w.ct)&&okIt(w.iter),cw=w=>({salt:w.salt,iter:Number(w.iter),iv:w.iv,ct:w.ct});
  const V=o&&o.vault;let vault=null;
- if(V&&V.v===2&&okW(V.pin)&&okW(V.rec))vault={v:2,pin:cw(V.pin),rec:cw(V.rec)};
+ if(V&&V.v===2&&okW(V.rec)){vault={v:2,rec:cw(V.rec)};if(okW(V.pin))vault.pin=cw(V.pin)}
  else if(V&&str(V.salt)&&okIt(V.iter)&&V.check&&str(V.check.iv)&&str(V.check.ct))vault={salt:V.salt,iter:Number(V.iter),check:{iv:V.check.iv,ct:V.check.ct}};
  if(!o||o.app!=='portefeuille'||!vault||!Array.isArray(o.docs))return toast('Ce n’est pas une sauvegarde du portefeuille');
  const recs=o.docs.filter(r=>r&&typeof r.id==='string'&&typeof r.iv==='string'&&typeof r.ct==='string');
- if(!await ask(`Remplacer le contenu actuel par cette sauvegarde (${recs.length} document${recs.length>1?'s':''})? Il faudra ensuite entrer le NIP de la sauvegarde.`,'Restaurer'))return;
- try{await replaceAll(vault,recs,true);fails={n:0,until:0};await setMeta('fails',fails);lock();$('#gm').textContent='Sauvegarde restaurée. Entre le NIP de la sauvegarde.'}catch(_){toast('Restauration impossible')}});
+ if(!await ask(`Remplacer le contenu actuel par cette sauvegarde (${recs.length} document${recs.length>1?'s':''})? ${vault.v===2&&!vault.pin?'Il faudra ensuite entrer la clé de secours de cette sauvegarde.':'Il faudra ensuite entrer le NIP de la sauvegarde.'}`,'Restaurer'))return;
+ try{await replaceAll(vault,recs,true);fails={n:0,until:0};await setMeta('fails',fails);lock();if(vault.v===2&&!vault.pin)openRec(true);else $('#gm').textContent='Sauvegarde restaurée. Entre le NIP de la sauvegarde.'}catch(_){toast('Restauration impossible')}});
 async function wipe(){try{await clearAll()}catch(_){}if(dekRaw)dekRaw.fill(0);dekRaw=null;recovering=false;key=null;docs=[];fails={n:0,until:0};lastBk=0;gate('setup1')}
 $('#set').addEventListener('click',async e=>{const a=e.target.closest('[data-a]')?.dataset.a;
  if(a==='back')hide('#set');else if(a==='exp')exportB();else if(a==='imp')$('#bfile').click();else if(a==='pin'){tmp='';gate('old')}else if(a==='lock')lock();
- else if(a==='newrec'&&dekRaw&&await ask('Générer une nouvelle clé de secours? L’ancienne cessera de fonctionner (sauf dans les anciennes sauvegardes).','Générer')){try{const v=await getMeta('vault'),code=genCode();v.rec=await wrap(normCode(code),dekRaw,ITER_REC);await setMeta('vault',v);showCode(code)}catch(_){toast('Impossible de générer la clé')}}
+ else if(a==='newrec'&&dekRaw&&await ask('Générer une nouvelle clé de secours? L’ancienne cessera de fonctionner ici. Tes sauvegardes déjà faites s’ouvriront seulement avec l’ancienne clé : refais une sauvegarde ensuite.','Générer')){try{const v=await getMeta('vault'),code=genCode();v.rec=await wrap(normCode(code),dekRaw,ITER_REC);await setMeta('vault',v);showCode(code)}catch(_){toast('Impossible de générer la clé')}}
  else if(a==='wipe'&&await ask('Effacer définitivement tous les documents et le NIP de cet appareil?','Tout effacer'))wipe()});
 
 /* --- utilitaires --- */
@@ -399,7 +400,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)hidAt=Date.
 
 /* --- démarrage --- */
 (async()=>{await openDB();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(_){}
- try{fails=(await getMeta('fails'))||{n:0,until:0};lastBk=(await getMeta('lastBk'))||0;const v=await getMeta('vault');gate(v?'unlock':'setup1');if(!DB)$('#gm').textContent='Attention : le stockage est indisponible ici, rien ne sera conservé.'}
+ try{fails=(await getMeta('fails'))||{n:0,until:0};lastBk=(await getMeta('lastBk'))||0;const v=await getMeta('vault');gate(v?'unlock':'setup1');if(v&&v.v===2&&!v.pin)openRec(true);if(!DB)$('#gm').textContent='Attention : le stockage est indisponible ici, rien ne sera conservé.'}
  catch(_){gate('setup1')}})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }

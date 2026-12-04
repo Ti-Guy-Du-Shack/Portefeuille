@@ -1,5 +1,5 @@
 // Fait fonctionner l'app hors ligne. Changer VERSION à chaque mise à jour.
-const VERSION = 'portefeuille-v1';
+const VERSION = 'portefeuille-v2';
 const FILES = ['./', './index.html', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
