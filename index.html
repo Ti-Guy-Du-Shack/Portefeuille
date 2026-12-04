@@ -98,6 +98,7 @@ dt{color:var(--mute);font-size:14px}dd{margin:0;font-weight:600;overflow-wrap:an
 .dlg p{margin:0 0 6px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;z-index:50;font-size:14px;max-width:90vw;text-align:center}
 .set section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.lnk2{background:none;border:0;padding:0;color:var(--acc);text-decoration:underline;font:inherit;min-height:32px}
 .set h3{margin:0 0 4px;font-size:17px}.set section p{margin:0;color:var(--mute);font-size:14px}
 .sheet>.wrap>p,.sheet>form>p{color:var(--mute);margin:0 0 8px}
 .code{font:700 21px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.04em;background:var(--card);border:2px dashed var(--acc);border-radius:14px;padding:18px;text-align:center;overflow-wrap:anywhere;margin:16px 0;-webkit-user-select:all;user-select:all}
@@ -283,6 +284,22 @@ async function onPin(p){
   catch(e){showApp();toast('Erreur : le NIP n’a pas été changé')}finally{busy=false}}
 }
 function errTxt(e){if(!e)return'erreur inconnue';const n=e.name||'',m=e.message||String(e);return(n&&!m.startsWith(n)?n+' – ':'')+m}
+/* --- rappel calendrier (.ics) : le Calendrier d'iOS envoie les notifications --- */
+function ymd(d){return`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`}
+function icsEsc(t){return String(t).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n')}
+function icsFold(l){const out=[];let cur='',len=0;for(const ch of l){const b=new TextEncoder().encode(ch).length;if(len+b>73){out.push(cur);cur=' ';len=1}cur+=ch;len+=b}out.push(cur);return out.join('\r\n')}
+function makeIcs(d){const g=d.cat==='gar',start=pd(d.exp),end=new Date(start);end.setDate(end.getDate()+1);
+ const sum=`De votre Portefeuille: ${g?'Fin de garantie':'Expiration'} – ${d.title||cat(d.cat).n}`;
+ const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
+ const alarm=(trig,txt)=>['BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${icsEsc(txt)}`,`TRIGGER:${trig}`,'END:VALARM'];
+ return['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Mon portefeuille//FR','CALSCALE:GREGORIAN','METHOD:PUBLISH','BEGIN:VEVENT',
+  `UID:${d.id}-${d.exp}@portefeuille`,`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${ymd(start)}`,`DTEND;VALUE=DATE:${ymd(end)}`,
+  `SUMMARY:${icsEsc(sum)}`,'DESCRIPTION:Rappel créé par Mon portefeuille.','TRANSP:TRANSPARENT',
+  ...alarm('-P29DT15H',sum+' dans 30 jours'),...alarm('-PT15H',sum+' demain'),'END:VEVENT','END:VCALENDAR'].map(icsFold).join('\r\n')+'\r\n'}
+async function calendar(d,share){const name=`rappel-${(d.title||'document').normalize('NFD').replace(/[^\w]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'document'}.ics`;
+ const file=new File([makeIcs(d)],name,{type:'text/calendar'});
+ if(share){try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e&&e.name==='AbortError')return}}
+ const u=URL.createObjectURL(file),a=document.createElement('a');a.href=u;if(share)a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 async function loadDocs(){docs=[];let bad=0;for(const r of await allDocs()){try{docs.push(await dec(key,r))}catch(_){bad++}}if(bad)setTimeout(()=>toast(bad+' document(s) illisible(s)'),300)}
 $('#pad').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy)return;const v=b.dataset.k;last=Date.now();
  if(v==='del'){buf=buf.slice(0,-1);dots();return}
@@ -332,13 +349,14 @@ function openDetail(id){cur=docs.find(d=>d.id===id);if(!cur)return;const d=cur,c
  const rows=[['Type',c.n],['Titulaire',d.holder],[d.cat==='cc'?'4 derniers chiffres':g?'No de série / facture':'Numéro',d.num],[g?"Date d'achat":"Date d'émission",fd(d.iss)],[g?'Fin de la garantie':"Date d'expiration",fd(d.exp)],['Statut',status(d)],['Notes',d.notes]].filter(r=>r[1]);
  $('#dt').textContent=d.title||c.n;
  const ph=(d.photos||[]).map((p,i)=>img(p)?`<img src="${img(p)}" data-v="${i}" alt="Photo ${i+1}">`:'').join('');
- $('#dbody').innerHTML=(ph?`<div class="gal">${ph}</div>`:'')+badge(d)+`<dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl><div class="acts">${d.num?'<button class="btn" data-a="copy">Copier le numéro</button>':''}<button class="btn" data-a="edit">Modifier</button><button class="btn d" data-a="del">Supprimer</button></div>`;
+ $('#dbody').innerHTML=(ph?`<div class="gal">${ph}</div>`:'')+badge(d)+`<dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl><div class="acts">${d.num?'<button class="btn" data-a="copy">Copier le numéro</button>':''}${d.exp&&days(d.exp)>=0?'<button class="btn" data-a="cal">Rappel au calendrier</button>':''}<button class="btn" data-a="edit">Modifier</button><button class="btn d" data-a="del">Supprimer</button></div>${d.exp&&days(d.exp)>=0?'<p class="hint">Rappels : 30 jours avant et la veille, à 9 h. Calendrier ne s’ouvre pas? <button class="lnk2" data-a="calshare">Partager le fichier du rappel</button></p>':''}`;
  show('#detail')}
 $('#detail').addEventListener('click',async e=>{if(!cur)return;const v=e.target.closest('[data-v]');if(v){$('#vimg').src=img(cur.photos[+v.dataset.v]);show('#vw');return}
  const a=e.target.closest('[data-a]')?.dataset.a;
  if(a==='back'){cur=null;hide('#detail')}
  else if(a==='copy'){try{navigator.clipboard.writeText(cur.num).then(()=>toast('Numéro copié'),()=>toast('Copie refusée'))}catch(_){toast('Copie refusée')}}
  else if(a==='edit')openEdit(cur);
+ else if(a==='cal'||a==='calshare')calendar(cur,a==='calshare');
  else if(a==='del'){const d=cur;if(await ask(`Supprimer « ${d.title||cat(d.cat).n} »? C'est définitif.`,'Supprimer')){try{await delDoc(d.id);docs=docs.filter(x=>x.id!==d.id);cur=null;hide('#detail');render();toast('Supprimé')}catch(_){toast('Suppression impossible')}}}});
 $('#vw').addEventListener('click',()=>{hide('#vw');$('#vimg').removeAttribute('src')});
 
