@@ -92,7 +92,8 @@ dt{color:var(--mute);font-size:14px}dd{margin:0;font-weight:600;overflow-wrap:an
 .acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .vw{position:fixed;inset:0;background:#000;z-index:30;display:grid;place-items:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 .vw img{max-width:100%;max-height:100%;object-fit:contain}
-.vw button{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:16px}
+.vwb{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:16px;display:flex;gap:10px}
+.loupe{position:absolute;width:120px;height:120px;border-radius:50%;border:3px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,.55);pointer-events:none;background:#000}
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:40;display:grid;place-items:center;padding:20px}
 .dlg>div{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;max-width:380px;width:100%}
 .dlg p{margin:0 0 6px}
@@ -203,7 +204,7 @@ dt{color:var(--mute);font-size:14px}dd{margin:0;font-weight:600;overflow-wrap:an
 <section id="pe" class="sheet pe hid"><div class="wrap">
 <div class="sh"><button type="button" class="btn" id="peX">Annuler</button><h2>Retoucher</h2><button type="button" class="btn p" id="peOk">Terminé</button></div>
 <div class="seg" id="peMode"><button type="button" data-m="rect" class="on">Recadrer</button><button type="button" data-m="persp">Redresser (4 coins)</button></div>
-<div class="stage" id="peStage"><canvas id="peCv"></canvas><svg id="peSvg" aria-label="Zone de recadrage"></svg><div class="busy hid" id="peBusy">Traitement…</div></div>
+<div class="stage" id="peStage"><canvas id="peCv"></canvas><svg id="peSvg" aria-label="Zone de recadrage"></svg><canvas id="peLoupe" class="loupe hid"></canvas><div class="busy hid" id="peBusy">Traitement…</div></div>
 <p class="hint" id="peHint"></p>
 <div class="chips" id="peFmt"><button type="button" class="chip on" data-f="free">Libre</button><button type="button" class="chip" data-f="card">Carte</button><button type="button" class="chip" data-f="pass">Passeport</button><button type="button" class="chip" id="peRot">Pivoter ↻</button><button type="button" class="chip" id="peReset">Réinitialiser</button></div>
 <label for="peB">Luminosité</label><input type="range" id="peB" min="-50" max="50" value="0">
@@ -211,7 +212,7 @@ dt{color:var(--mute);font-size:14px}dd{margin:0;font-weight:600;overflow-wrap:an
 <label class="chk"><input type="checkbox" id="peDoc"> Mode document : noir et blanc, plus contrasté</label>
 </div></section>
 
-<div id="vw" class="vw hid"><img id="vimg" alt="Photo du document"><button class="btn">Fermer</button></div>
+<div id="vw" class="vw hid"><img id="vimg" alt="Photo du document"><div class="vwb"><button class="btn p" id="vwEdit">Retoucher</button><button class="btn" id="vwClose">Fermer</button></div></div>
 <div id="dlg" class="dlg hid" role="dialog" aria-modal="true"><div><p id="dm"></p>
 <div class="acts"><button class="btn" id="dno">Annuler</button><button class="btn p" id="dok">OK</button></div></div></div>
 <div id="toast" class="toast hid" role="status"></div>
@@ -372,16 +373,20 @@ function openDetail(id){cur=docs.find(d=>d.id===id);if(!cur)return;const d=cur,c
  const rows=[['Type',c.n],['Titulaire',d.holder],[d.cat==='cc'?'4 derniers chiffres':g?'No de série / facture':'Numéro',d.num],[g?"Date d'achat":"Date d'émission",fd(d.iss)],[g?'Fin de la garantie':"Date d'expiration",fd(d.exp)],['Statut',status(d)],['Notes',d.notes]].filter(r=>r[1]);
  $('#dt').textContent=d.title||c.n;
  const ph=(d.photos||[]).map((p,i)=>img(p)?`<img src="${img(p)}" data-v="${i}" alt="Photo ${i+1}">`:'').join('');
- $('#dbody').innerHTML=(ph?`<div class="gal">${ph}</div>`:'')+badge(d)+`<dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl><div class="acts">${d.num?'<button class="btn" data-a="copy">Copier le numéro</button>':''}${d.exp&&days(d.exp)>=0?'<button class="btn" data-a="cal">Rappel au calendrier</button>':''}<button class="btn" data-a="edit">Modifier</button><button class="btn d" data-a="del">Supprimer</button></div>${d.exp&&days(d.exp)>=0?'<p class="hint">Rappels : 30 jours avant et la veille, à 9 h. Calendrier ne s’ouvre pas? <button class="lnk2" data-a="calshare">Partager le fichier du rappel</button></p>':''}`;
+ $('#dbody').innerHTML=(ph?`<div class="gal">${ph}</div><p class="hint" style="margin:-4px 0 8px">Touche une photo pour l’agrandir ou la retoucher.</p>`:'')+badge(d)+`<dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl><div class="acts">${d.num?'<button class="btn" data-a="copy">Copier le numéro</button>':''}${d.exp&&days(d.exp)>=0?'<button class="btn" data-a="cal">Rappel au calendrier</button>':''}<button class="btn" data-a="edit">Modifier</button><button class="btn d" data-a="del">Supprimer</button></div>${d.exp&&days(d.exp)>=0?'<p class="hint">Rappels : 30 jours avant et la veille, à 9 h. Calendrier ne s’ouvre pas? <button class="lnk2" data-a="calshare">Partager le fichier du rappel</button></p>':''}`;
  show('#detail')}
-$('#detail').addEventListener('click',async e=>{if(!cur)return;const v=e.target.closest('[data-v]');if(v){$('#vimg').src=img(cur.photos[+v.dataset.v]);show('#vw');return}
+$('#detail').addEventListener('click',async e=>{if(!cur)return;const v=e.target.closest('[data-v]');if(v){vwIdx=+v.dataset.v;$('#vimg').src=img(cur.photos[vwIdx]);show('#vw');return}
  const a=e.target.closest('[data-a]')?.dataset.a;
  if(a==='back'){cur=null;hide('#detail')}
  else if(a==='copy'){try{navigator.clipboard.writeText(cur.num).then(()=>toast('Numéro copié'),()=>toast('Copie refusée'))}catch(_){toast('Copie refusée')}}
  else if(a==='edit')openEdit(cur);
  else if(a==='cal'||a==='calshare')calendar(cur,a==='calshare');
  else if(a==='del'){const d=cur;if(await ask(`Supprimer « ${d.title||cat(d.cat).n} »? C'est définitif.`,'Supprimer')){try{await delDoc(d.id);docs=docs.filter(x=>x.id!==d.id);cur=null;hide('#detail');render();toast('Supprimé')}catch(_){toast('Suppression impossible')}}}});
-$('#vw').addEventListener('click',()=>{hide('#vw');$('#vimg').removeAttribute('src')});
+let vwIdx=0;
+$('#vw').addEventListener('click',e=>{if(e.target.closest('#vwEdit'))return;hide('#vw');$('#vimg').removeAttribute('src')});
+$('#vwEdit').addEventListener('click',async()=>{const d=cur,i=vwIdx;if(!d||!key||!d.photos||!d.photos[i])return;hide('#vw');$('#vimg').removeAttribute('src');
+ const v=await editPhoto(d.photos[i]);if(!v||!key||cur!==d)return;const nd={...d,photos:[...d.photos],upd:Date.now()};nd.photos[i]=v;
+ try{await putDoc({id:nd.id,...await enc(key,nd)});const k=docs.findIndex(x=>x.id===nd.id);if(k>=0)docs[k]=nd;cur=nd;render();openDetail(nd.id);toast('Photo mise à jour')}catch(_){toast('Erreur d’enregistrement')}});
 
 /* --- ajout / modification --- */
 $('#fcat').innerHTML=CATS.map(c=>`<option value="${c.k}">${esc(c.n)}</option>`).join('');
@@ -421,17 +426,28 @@ function peToImg(e){const r=$('#peSvg').getBoundingClientRect();return[Math.max(
 function peRatio(land){const R=FMT[PE.fmt];return R?(land?R:1/R):0}
 function peFitFmt(box){const R=FMT[PE.fmt];if(!R)return;const[x0,y0,x1,y1]=box||[0,0,PE.base.width,PE.base.height],bw=x1-x0,bh=y1-y0,land=box?bw>=bh:true,r=land?R:1/R;let w,h;if(bw/bh>r){h=bh*(box?1:.9);w=h*r}else{w=bw*(box?1:.9);h=w/r}const cx=(x0+x1)/2,cy=(y0+y1)/2;PE.q=rectQ(cx-w/2,cy-h/2,cx+w/2,cy+h/2)}
 $('#peSvg').addEventListener('pointerdown',e=>{const g=e.target.closest('[data-i]'),p=peToImg(e);
- if(g){const i=+g.dataset.i,[x0,y0,x1,y1]=bbox(PE.q);PE.drag={t:'c',i,o:PE.q[(i+2)%4].slice(),land:(x1-x0)>=(y1-y0)}}
+ if(g){const i=+g.dataset.i,[x0,y0,x1,y1]=bbox(PE.q);PE.drag={t:'c',i,o:PE.q[(i+2)%4].slice(),land:(x1-x0)>=(y1-y0)};peLoupe(PE.q[i])}
  else if(PE.mode==='rect'&&e.target.closest('[data-mv]'))PE.drag={t:'m',p,q:PE.q.map(a=>a.slice())};else return;
  $('#peSvg').setPointerCapture(e.pointerId);e.preventDefault()});
 $('#peSvg').addEventListener('pointermove',e=>{const d=PE.drag;if(!d)return;last=Date.now();const p=peToImg(e),W=PE.base.width,H=PE.base.height;
- if(d.t==='c'&&PE.mode==='persp')PE.q[d.i]=p;
+ if(d.t==='c'&&PE.mode==='persp'){PE.q[d.i]=p;peLoupe(p)}
  else if(d.t==='c'){const o=d.o,R=peRatio(d.land);let w=Math.abs(p[0]-o[0]),h=Math.abs(p[1]-o[1]);if(R){if(w/Math.max(h,1)>R)w=h*R;else h=w/R}
   w=Math.max(w,24);h=Math.max(h,R?24/R:24);const sx=Math.sign(p[0]-o[0])||1,sy=Math.sign(p[1]-o[1])||1,k=Math.min(1,(sx>0?W-o[0]:o[0])/w,(sy>0?H-o[1]:o[1])/h);
-  w*=k;h*=k;PE.q=rectQ(o[0],o[1],o[0]+sx*w,o[1]+sy*h)}
+  w*=k;h*=k;PE.q=rectQ(o[0],o[1],o[0]+sx*w,o[1]+sy*h);peLoupe([o[0]+sx*w,o[1]+sy*h])}
  else{const[x0,y0,x1,y1]=bbox(d.q),dx=Math.max(-x0,Math.min(W-x1,p[0]-d.p[0])),dy=Math.max(-y0,Math.min(H-y1,p[1]-d.p[1]));PE.q=d.q.map(([x,y])=>[x+dx,y+dy])}
  peDraw()});
-['pointerup','pointercancel'].forEach(t=>$('#peSvg').addEventListener(t,()=>{PE.drag=null}));
+['pointerup','pointercancel'].forEach(t=>$('#peSvg').addEventListener(t,()=>{PE.drag=null;peLoupe(null)}));
+/* Loupe : grossit 3x la zone sous le doigt, placée au-dessus (ou en dessous près du haut) */
+function peLoupe(p){const c=$('#peLoupe');if(!p||!PE.base){c.classList.add('hid');return}
+ const L=120,z=3,dpr=Math.min(devicePixelRatio||1,3),W=PE.base.width,H=PE.base.height,dx=PE.ox+p[0]*PE.s,dy=PE.oy+p[1]*PE.s;
+ let top=dy-L-40;if(top<4)top=dy+40;const left=Math.max(4,Math.min(PE.SW-L-4,dx-L/2));
+ c.style.left=left+'px';c.style.top=top+'px';c.style.filter=$('#peCv').style.filter;c.classList.remove('hid');
+ if(c.width!==Math.round(L*dpr)){c.width=c.height=Math.round(L*dpr)}const x=c.getContext('2d'),side=L/(PE.s*z),k=c.width/side;
+ x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);
+ const sx0=Math.max(0,p[0]-side/2),sy0=Math.max(0,p[1]-side/2),sx1=Math.min(W,p[0]+side/2),sy1=Math.min(H,p[1]+side/2);
+ if(sx1>sx0&&sy1>sy0)x.drawImage(PE.base,sx0,sy0,sx1-sx0,sy1-sy0,(sx0-(p[0]-side/2))*k,(sy0-(p[1]-side/2))*k,(sx1-sx0)*k,(sy1-sy0)*k);
+ const m=c.width/2;x.strokeStyle='#2fb8af';x.lineWidth=2*dpr;x.beginPath();x.moveTo(m,m-18*dpr);x.lineTo(m,m+18*dpr);x.moveTo(m-18*dpr,m);x.lineTo(m+18*dpr,m);x.stroke();
+ x.strokeStyle='#fff';x.lineWidth=1*dpr;x.beginPath();x.arc(m,m,5*dpr,0,Math.PI*2);x.stroke()}
 $('#peMode').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b||b.dataset.m===PE.mode)return;PE.mode=b.dataset.m;
  if(PE.mode==='persp'){const[x0,y0,x1,y1]=bbox(PE.q),W=PE.base.width,H=PE.base.height;if(x0<1&&y0<1&&x1>W-1&&y1>H-1){const ix=W*.1,iy=H*.1;PE.q=rectQ(ix,iy,W-ix,H-iy)}}
  else{PE.q=rectQ(...bbox(PE.q));if(PE.fmt!=='free')peFitFmt(bbox(PE.q))}
@@ -443,7 +459,7 @@ $('#peReset').addEventListener('click',()=>{peReset();peLayout()});
 $('#peB').addEventListener('input',e=>{PE.b=+e.target.value;peSync()});
 $('#peC').addEventListener('input',e=>{PE.c=+e.target.value;peSync()});
 $('#peDoc').addEventListener('change',e=>{PE.doc=e.target.checked;PE.b=PE.doc?10:0;PE.c=PE.doc?40:0;$('#peB').value=PE.b;$('#peC').value=PE.c;peSync()});
-function peDone(v){hide('#pe');const r=PE.res;PE.res=null;PE.orig=PE.base=null;$('#peSvg').innerHTML='';const cv=$('#peCv');cv.width=cv.height=1;if(r)r(v)}
+function peDone(v){hide('#pe');peLoupe(null);const r=PE.res;PE.res=null;PE.orig=PE.base=null;$('#peSvg').innerHTML='';const cv=$('#peCv');cv.width=cv.height=1;if(r)r(v)}
 $('#peX').addEventListener('click',()=>peDone(null));
 $('#peOk').addEventListener('click',()=>{$('#peBusy').classList.remove('hid');setTimeout(()=>{let out=null;try{out=peRender()}catch(_){toast('Traitement impossible')}$('#peBusy').classList.add('hid');peDone(out)},30)});
 new ResizeObserver(()=>{if(!$('#pe').classList.contains('hid')&&PE.base)peLayout()}).observe($('#peStage'));
