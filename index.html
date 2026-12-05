@@ -105,6 +105,18 @@ dt{color:var(--mute);font-size:14px}dd{margin:0;font-weight:600;overflow-wrap:an
 .chk{display:flex;gap:12px;align-items:center;font-weight:600;font-size:15px;margin:20px 0}
 .chk input{width:24px;height:24px;flex:none;accent-color:var(--acc)}
 #rcode{text-transform:uppercase;letter-spacing:.04em}
+.pe{--bg:#141012;--card:#241c20;--ink:#f1ecee;--mute:#b3a6ab;--line:#3a2f33;background:var(--bg);color:var(--ink);z-index:20;padding-bottom:calc(env(safe-area-inset-bottom) + 28px)}
+.seg{display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px;margin-bottom:10px}
+.seg button{flex:1;min-height:42px;border:0;background:none;border-radius:9px;font-weight:700;font-size:15px}
+.seg .on{background:var(--acc);color:#fff}
+.stage{position:relative;width:100%;height:min(50vh,520px);touch-action:none;user-select:none;-webkit-user-select:none;background:#000;border-radius:12px;overflow:hidden}
+.stage canvas{position:absolute}
+.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.pe .chips{padding:10px 0 2px;flex-wrap:wrap}
+.pe input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
+.pe label{margin:10px 0 2px}
+.ph img{cursor:pointer}
+.busy{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.6);color:#fff;font-weight:700}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 
@@ -145,7 +157,7 @@ dt{color:var(--mute);font-size:14px}dd{margin:0;font-weight:600;overflow-wrap:an
 <div class="sh"><button type="button" class="btn" id="ecancel">Annuler</button><h2 id="et"></h2><button class="btn p" id="save">Enregistrer</button></div>
 <label for="fcat">Type de document</label><select id="fcat" class="f"></select>
 <label>Photos</label><div class="ph" id="fph"></div>
-<div class="hint">Recto, verso, facture… Les photos sont réduites puis chiffrées sur ton appareil.</div>
+<div class="hint">Recto, verso, facture… Touche une photo pour la retoucher. Les photos sont chiffrées sur ton appareil.</div>
 <label for="ftitle">Titre</label><input id="ftitle" class="f">
 <label for="fholder">Titulaire</label><input id="fholder" class="f" placeholder="Nom de la personne">
 <label for="fnum" id="lnum">Numéro</label><input id="fnum" class="f">
@@ -187,6 +199,17 @@ dt{color:var(--mute);font-size:14px}dd{margin:0;font-weight:600;overflow-wrap:an
 <p class="hint" style="margin-top:32px">Sans le NIP ni la clé de secours, les documents ne peuvent pas être déchiffrés. Une sauvegarde exportée pourra quand même être restaurée avec son propre NIP.</p>
 <div class="acts"><button type="button" class="btn d" id="rwipe">Tout effacer et recommencer</button></div>
 </form></section>
+
+<section id="pe" class="sheet pe hid"><div class="wrap">
+<div class="sh"><button type="button" class="btn" id="peX">Annuler</button><h2>Retoucher</h2><button type="button" class="btn p" id="peOk">Terminé</button></div>
+<div class="seg" id="peMode"><button type="button" data-m="rect" class="on">Recadrer</button><button type="button" data-m="persp">Redresser (4 coins)</button></div>
+<div class="stage" id="peStage"><canvas id="peCv"></canvas><svg id="peSvg" aria-label="Zone de recadrage"></svg><div class="busy hid" id="peBusy">Traitement…</div></div>
+<p class="hint" id="peHint"></p>
+<div class="chips" id="peFmt"><button type="button" class="chip on" data-f="free">Libre</button><button type="button" class="chip" data-f="card">Carte</button><button type="button" class="chip" data-f="pass">Passeport</button><button type="button" class="chip" id="peRot">Pivoter ↻</button><button type="button" class="chip" id="peReset">Réinitialiser</button></div>
+<label for="peB">Luminosité</label><input type="range" id="peB" min="-50" max="50" value="0">
+<label for="peC">Contraste</label><input type="range" id="peC" min="-50" max="50" value="0">
+<label class="chk"><input type="checkbox" id="peDoc"> Mode document : noir et blanc, plus contrasté</label>
+</div></section>
 
 <div id="vw" class="vw hid"><img id="vimg" alt="Photo du document"><button class="btn">Fermer</button></div>
 <div id="dlg" class="dlg hid" role="dialog" aria-modal="true"><div><p id="dm"></p>
@@ -367,11 +390,81 @@ function openEdit(d){edit=d?{...d,photos:[...(d.photos||[])]}:{id:newId(),cat:fc
  $('#et').textContent=d?'Modifier':'Nouveau document';$('#fcat').value=edit.cat;
  ['title','holder','num','iss','exp','notes'].forEach(k=>$('#f'+k).value=edit[k]||'');labels();photos();show('#edit')}
 function labels(){const k=$('#fcat').value,g=k==='gar',cc=k==='cc',n=$('#fnum');$('#lnum').textContent=cc?'4 derniers chiffres':g?'No de série / facture':'Numéro';n.maxLength=cc?4:80;n.inputMode=cc?'numeric':'text';$('#hnum').classList.toggle('hid',!cc);$('#liss').textContent=g?"Date d'achat":"Date d'émission";$('#lexp').textContent=g?'Fin de la garantie':"Date d'expiration";$('#ftitle').placeholder=PH[k]||''}
-function photos(){$('#fph').innerHTML=edit.photos.map((p,i)=>img(p)?`<div><img src="${img(p)}" alt=""><button type="button" class="rm" data-rm="${i}" aria-label="Retirer la photo">×</button></div>`:'').join('')+'<button type="button" class="add" id="addp">+ Photo</button>'}
-function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const s=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.82))};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('image'))};im.src=u})}
+function photos(){$('#fph').innerHTML=edit.photos.map((p,i)=>img(p)?`<div><img src="${img(p)}" data-ed="${i}" alt="Photo ${i+1}, toucher pour retoucher"><button type="button" class="rm" data-rm="${i}" aria-label="Retirer la photo">×</button></div>`:'').join('')+'<button type="button" class="add" id="addp">+ Photo</button>'}
+/* --- retouche photo : recadrer, pivoter, redresser (4 coins), lisibilité --- */
+const PE={drag:null};
+const FMT={free:0,card:85.6/54,pass:125/88};
+const PEH={rect:'Glisse les coins pour recadrer, ou l’intérieur du cadre pour le déplacer.',persp:'Place chaque cercle sur un coin du document : il sera remis bien droit, comme numérisé.'};
+function loadImg(src){return new Promise((res,rej)=>{const blob=src instanceof Blob,u=blob?URL.createObjectURL(src):src,im=new Image();im.onload=()=>{if(blob)URL.revokeObjectURL(u);res(im)};im.onerror=()=>{if(blob)URL.revokeObjectURL(u);rej(new Error('image'))};im.src=u})}
+function toCanvas(srcEl,w0,h0,max){const s=Math.min(1,max/Math.max(w0,h0)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(w0*s));c.height=Math.max(1,Math.round(h0*s));c.getContext('2d').drawImage(srcEl,0,0,c.width,c.height);return c}
+const fullQ=()=>{const w=PE.base.width,h=PE.base.height;return[[0,0],[w,0],[w,h],[0,h]]};
+const rectQ=(x0,y0,x1,y1)=>{const a=Math.min(x0,x1),b=Math.min(y0,y1),c=Math.max(x0,x1),d=Math.max(y0,y1);return[[a,b],[c,b],[c,d],[a,d]]};
+const bbox=q=>{const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]);return[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
+const dist=(p,r)=>Math.hypot(p[0]-r[0],p[1]-r[1]);
+function editPhoto(src){return new Promise(async res=>{let im;try{im=await loadImg(src)}catch(_){toast('Image illisible');return res(null)}
+ PE.orig=toCanvas(im,im.naturalWidth,im.naturalHeight,2400);PE.res=res;peReset();show('#pe');requestAnimationFrame(peLayout)})}
+function peReset(){const o=PE.orig;PE.base=toCanvas(o,o.width,o.height,2400);PE.mode='rect';PE.fmt='free';PE.q=fullQ();PE.b=0;PE.c=0;PE.doc=false;$('#peB').value=0;$('#peC').value=0;$('#peDoc').checked=false;peSync()}
+function peSync(){$('#peMode').querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===PE.mode));$('#peFmt').querySelectorAll('[data-f]').forEach(b=>b.classList.toggle('on',b.dataset.f===PE.fmt));
+ $('#peHint').textContent=PEH[PE.mode]+(PE.fmt!=='free'?` Résultat au format ${PE.fmt==='card'?'carte':'passeport'}.`:'');
+ $('#peCv').style.filter=`grayscale(${PE.doc?1:0}) brightness(${1+PE.b/100}) contrast(${1+PE.c/100})`;peDraw()}
+function peLayout(){const st=$('#peStage'),SW=st.clientWidth,SH=st.clientHeight,bw=PE.base.width,bh=PE.base.height;if(!SW||!SH)return;
+ const s=Math.min(SW/bw,SH/bh)*0.94,dw=bw*s,dh=bh*s,dpr=Math.min(devicePixelRatio||1,3),cv=$('#peCv');
+ Object.assign(PE,{SW,SH,s,ox:(SW-dw)/2,oy:(SH-dh)/2});
+ Object.assign(cv.style,{left:PE.ox+'px',top:PE.oy+'px',width:dw+'px',height:dh+'px'});cv.width=Math.round(dw*dpr);cv.height=Math.round(dh*dpr);
+ const c=cv.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(PE.base,0,0,cv.width,cv.height);
+ $('#peSvg').setAttribute('viewBox',`0 0 ${SW} ${SH}`);peDraw()}
+function peDraw(){if(!PE.SW||!PE.base)return;const P=PE.q.map(([x,y])=>[PE.ox+x*PE.s,PE.oy+y*PE.s]),pts=P.map(p=>p.join(',')).join(' ');
+ $('#peSvg').innerHTML=`<path d="M0 0H${PE.SW}V${PE.SH}H0Z M${P.map(p=>p.join(' ')).join(' L')}Z" fill="rgba(0,0,0,.55)" fill-rule="evenodd"/>`
+  +`<polygon points="${pts}" fill="transparent" stroke="#fff" stroke-width="2" ${PE.mode==='rect'?'data-mv="1" style="cursor:move"':''}/>`
+  +P.map((p,i)=>`<g data-i="${i}" style="cursor:pointer"><circle cx="${p[0]}" cy="${p[1]}" r="24" fill="transparent"/><circle cx="${p[0]}" cy="${p[1]}" r="11" fill="rgba(47,184,175,.4)" stroke="#fff" stroke-width="2.5"/></g>`).join('')}
+function peToImg(e){const r=$('#peSvg').getBoundingClientRect();return[Math.max(0,Math.min(PE.base.width,(e.clientX-r.left-PE.ox)/PE.s)),Math.max(0,Math.min(PE.base.height,(e.clientY-r.top-PE.oy)/PE.s))]}
+function peRatio(land){const R=FMT[PE.fmt];return R?(land?R:1/R):0}
+function peFitFmt(box){const R=FMT[PE.fmt];if(!R)return;const[x0,y0,x1,y1]=box||[0,0,PE.base.width,PE.base.height],bw=x1-x0,bh=y1-y0,land=box?bw>=bh:true,r=land?R:1/R;let w,h;if(bw/bh>r){h=bh*(box?1:.9);w=h*r}else{w=bw*(box?1:.9);h=w/r}const cx=(x0+x1)/2,cy=(y0+y1)/2;PE.q=rectQ(cx-w/2,cy-h/2,cx+w/2,cy+h/2)}
+$('#peSvg').addEventListener('pointerdown',e=>{const g=e.target.closest('[data-i]'),p=peToImg(e);
+ if(g){const i=+g.dataset.i,[x0,y0,x1,y1]=bbox(PE.q);PE.drag={t:'c',i,o:PE.q[(i+2)%4].slice(),land:(x1-x0)>=(y1-y0)}}
+ else if(PE.mode==='rect'&&e.target.closest('[data-mv]'))PE.drag={t:'m',p,q:PE.q.map(a=>a.slice())};else return;
+ $('#peSvg').setPointerCapture(e.pointerId);e.preventDefault()});
+$('#peSvg').addEventListener('pointermove',e=>{const d=PE.drag;if(!d)return;last=Date.now();const p=peToImg(e),W=PE.base.width,H=PE.base.height;
+ if(d.t==='c'&&PE.mode==='persp')PE.q[d.i]=p;
+ else if(d.t==='c'){const o=d.o,R=peRatio(d.land);let w=Math.abs(p[0]-o[0]),h=Math.abs(p[1]-o[1]);if(R){if(w/Math.max(h,1)>R)w=h*R;else h=w/R}
+  w=Math.max(w,24);h=Math.max(h,R?24/R:24);const sx=Math.sign(p[0]-o[0])||1,sy=Math.sign(p[1]-o[1])||1,k=Math.min(1,(sx>0?W-o[0]:o[0])/w,(sy>0?H-o[1]:o[1])/h);
+  w*=k;h*=k;PE.q=rectQ(o[0],o[1],o[0]+sx*w,o[1]+sy*h)}
+ else{const[x0,y0,x1,y1]=bbox(d.q),dx=Math.max(-x0,Math.min(W-x1,p[0]-d.p[0])),dy=Math.max(-y0,Math.min(H-y1,p[1]-d.p[1]));PE.q=d.q.map(([x,y])=>[x+dx,y+dy])}
+ peDraw()});
+['pointerup','pointercancel'].forEach(t=>$('#peSvg').addEventListener(t,()=>{PE.drag=null}));
+$('#peMode').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b||b.dataset.m===PE.mode)return;PE.mode=b.dataset.m;
+ if(PE.mode==='persp'){const[x0,y0,x1,y1]=bbox(PE.q),W=PE.base.width,H=PE.base.height;if(x0<1&&y0<1&&x1>W-1&&y1>H-1){const ix=W*.1,iy=H*.1;PE.q=rectQ(ix,iy,W-ix,H-iy)}}
+ else{PE.q=rectQ(...bbox(PE.q));if(PE.fmt!=='free')peFitFmt(bbox(PE.q))}
+ peSync()});
+$('#peFmt').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;PE.fmt=b.dataset.f;if(PE.mode==='rect'){if(PE.fmt==='free')PE.q=fullQ();else peFitFmt()}peSync()});
+$('#peRot').addEventListener('click',()=>{const b=PE.base,c=document.createElement('canvas'),H=b.height;c.width=b.height;c.height=b.width;const x=c.getContext('2d');x.translate(c.width,0);x.rotate(Math.PI/2);x.drawImage(b,0,0);
+ const T=([px,py])=>[H-py,px];PE.q=[T(PE.q[3]),T(PE.q[0]),T(PE.q[1]),T(PE.q[2])];PE.base=c;peLayout()});
+$('#peReset').addEventListener('click',()=>{peReset();peLayout()});
+$('#peB').addEventListener('input',e=>{PE.b=+e.target.value;peSync()});
+$('#peC').addEventListener('input',e=>{PE.c=+e.target.value;peSync()});
+$('#peDoc').addEventListener('change',e=>{PE.doc=e.target.checked;PE.b=PE.doc?10:0;PE.c=PE.doc?40:0;$('#peB').value=PE.b;$('#peC').value=PE.c;peSync()});
+function peDone(v){hide('#pe');const r=PE.res;PE.res=null;PE.orig=PE.base=null;$('#peSvg').innerHTML='';const cv=$('#peCv');cv.width=cv.height=1;if(r)r(v)}
+$('#peX').addEventListener('click',()=>peDone(null));
+$('#peOk').addEventListener('click',()=>{$('#peBusy').classList.remove('hid');setTimeout(()=>{let out=null;try{out=peRender()}catch(_){toast('Traitement impossible')}$('#peBusy').classList.add('hid');peDone(out)},30)});
+new ResizeObserver(()=>{if(!$('#pe').classList.contains('hid')&&PE.base)peLayout()}).observe($('#peStage'));
+/* Homographie : carré unité -> quadrilatère (coins HG, HD, BD, BG) */
+function homog(q){const[[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=q,dx1=x1-x2,dx2=x3-x2,dx3=x0-x1+x2-x3,dy1=y1-y2,dy2=y3-y2,dy3=y0-y1+y2-y3;let g=0,h=0;
+ if(Math.abs(dx3)>1e-9||Math.abs(dy3)>1e-9){const det=dx1*dy2-dx2*dy1;if(Math.abs(det)<1e-12)throw new Error('quad');g=(dx3*dy2-dx2*dy3)/det;h=(dx1*dy3-dx3*dy1)/det}
+ return[x1-x0+g*x1,x3-x0+h*x3,x0,y1-y0+g*y1,y3-y0+h*y3,y0,g,h]}
+function peRender(){const q=PE.q,W0=Math.max(dist(q[0],q[1]),dist(q[3],q[2])),H0=Math.max(dist(q[0],q[3]),dist(q[1],q[2]));let W=W0,H=H0;const R=FMT[PE.fmt];
+ if(R){if(W0>=H0)H=W/R;else W=H/R}const k=Math.min(1,1600/Math.max(W,H));W=Math.max(1,Math.round(W*k));H=Math.max(1,Math.round(H*k));
+ const sw=PE.base.width,sh=PE.base.height,S=PE.base.getContext('2d').getImageData(0,0,sw,sh).data,out=document.createElement('canvas');out.width=W;out.height=H;
+ const ox=out.getContext('2d'),od=ox.createImageData(W,H),O=od.data,[A,B,C,D,E,F,G,Hh]=homog(q),gs=PE.doc,br=1+PE.b/100,ct=1+PE.c/100,lut=new Uint8ClampedArray(256);
+ for(let v=0;v<256;v++)lut[v]=Math.round((v*br-127.5)*ct+127.5);
+ let i=0;for(let y=0;y<H;y++){const v=(y+.5)/H;for(let x=0;x<W;x++,i+=4){const u=(x+.5)/W,den=G*u+Hh*v+1;let X=(A*u+B*v+C)/den-.5,Y=(D*u+E*v+F)/den-.5;
+  X=X<0?0:X>sw-1?sw-1:X;Y=Y<0?0:Y>sh-1?sh-1:Y;const x0=X|0,y0=Y|0,x1=x0<sw-1?x0+1:x0,y1=y0<sh-1?y0+1:y0,fx=X-x0,fy=Y-y0,
+  p00=(y0*sw+x0)*4,p10=(y0*sw+x1)*4,p01=(y1*sw+x0)*4,p11=(y1*sw+x1)*4,w00=(1-fx)*(1-fy),w10=fx*(1-fy),w01=(1-fx)*fy,w11=fx*fy;
+  let r=S[p00]*w00+S[p10]*w10+S[p01]*w01+S[p11]*w11,g=S[p00+1]*w00+S[p10+1]*w10+S[p01+1]*w01+S[p11+1]*w11,b=S[p00+2]*w00+S[p10+2]*w10+S[p01+2]*w01+S[p11+2]*w11;
+  if(gs){r=g=b=.2126*r+.7152*g+.0722*b}O[i]=lut[r+.5|0];O[i+1]=lut[g+.5|0];O[i+2]=lut[b+.5|0];O[i+3]=255}}
+ ox.putImageData(od,0,0);return out.toDataURL('image/jpeg',.85)}
 $('#fcat').addEventListener('change',labels);
-$('#fph').addEventListener('click',e=>{const r=e.target.closest('[data-rm]');if(r){edit.photos.splice(+r.dataset.rm,1);photos();return}if(e.target.closest('#addp')){last=Date.now();$('#file').click()}});
-$('#file').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';last=Date.now();if(!edit)return;for(const f of fs){try{edit.photos.push(await shrink(f))}catch(_){toast('Image illisible')}}photos()});
+$('#fph').addEventListener('click',e=>{const r=e.target.closest('[data-rm]');if(r){edit.photos.splice(+r.dataset.rm,1);photos();return}if(e.target.closest('#addp')){last=Date.now();$('#file').click();return}const ed=e.target.closest('[data-ed]');if(ed&&edit){const i=+ed.dataset.ed;editPhoto(edit.photos[i]).then(v=>{if(v&&edit){edit.photos[i]=v;photos()}})}});
+$('#file').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';last=Date.now();if(!edit)return;for(const f of fs){const v=await editPhoto(f);if(v&&edit){edit.photos.push(v);photos()}}});
 $('#ecancel').addEventListener('click',()=>{edit=null;hide('#edit')});
 $('#ef').addEventListener('submit',async e=>{e.preventDefault();if(!key||!edit)return;const k=$('#fcat').value,d={...edit,cat:k};
  ['title','holder','num','iss','exp','notes'].forEach(f=>d[f]=$('#f'+f).value.trim());if(k==='cc')d.num=d.num.replace(/\D/g,'').slice(-4);if(!d.title)d.title=cat(k).n;d.upd=Date.now();
@@ -408,13 +501,13 @@ $('#set').addEventListener('click',async e=>{const a=e.target.closest('[data-a]'
 /* --- utilitaires --- */
 function show(s){const el=$(s);el.classList.remove('hid');el.scrollTop=0}
 function hide(s){$(s).classList.add('hid')}
-function closeAll(){['#detail','#edit','#set','#vw','#rec','#code'].forEach(hide);$('#codev').textContent=''}
+function closeAll(){if(PE.res)peDone(null);['#detail','#edit','#set','#vw','#rec','#code'].forEach(hide);$('#codev').textContent=''}
 function ask(msg,ok){return new Promise(r=>{$('#dm').textContent=msg;$('#dok').textContent=ok;$('#dok').className='btn '+(/effacer|supprimer/i.test(ok)?'d':'p');show('#dlg');const done=v=>{hide('#dlg');$('#dok').onclick=$('#dno').onclick=null;r(v)};$('#dok').onclick=()=>done(true);$('#dno').onclick=()=>done(false)})}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hid');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.add('hid'),2400)}
 function lock(){if(dekRaw)dekRaw.fill(0);dekRaw=null;recovering=false;key=null;docs=[];cur=null;edit=null;q='';fcat='all';$('#q').value='';$('#list').innerHTML='';$('#dbody').innerHTML='';$('#fph').innerHTML='';$('#vimg').removeAttribute('src');hide('#dlg');gate('unlock')}
 
 /* --- verrouillage automatique --- */
-['pointerdown','keydown','input','scroll','touchstart'].forEach(t=>addEventListener(t,()=>{last=Date.now()},{passive:true,capture:true}));
+['pointerdown','pointermove','keydown','input','scroll','touchstart'].forEach(t=>addEventListener(t,()=>{last=Date.now()},{passive:true,capture:true}));
 setInterval(()=>{if(key&&!busy&&$('#code').classList.contains('hid')&&Date.now()-last>60000)lock()},5000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hidAt=Date.now();else if(key&&hidAt&&Date.now()-hidAt>30000)lock()});
 
