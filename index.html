@@ -174,6 +174,8 @@ dt{color:var(--mute);font-size:14px}dd{margin:0;font-weight:600;overflow-wrap:an
 <div class="acts"><button class="btn p" data-a="exp">Exporter une sauvegarde</button><button class="btn" data-a="imp">Restaurer</button></div></section>
 <section><h3>Sécurité</h3><p>Verrouillage automatique après 1 minute sans activité, ou après 30 secondes en arrière-plan. Après 5 NIP erronés, une pause s'impose et s'allonge à chaque nouvelle erreur.</p>
 <div class="acts"><button class="btn" data-a="pin">Changer le NIP</button><button class="btn" data-a="lock">Verrouiller</button></div></section>
+<section><h3>Espace utilisé</h3><p id="stinfo">Calcul…</p>
+<div class="acts"><button class="btn" data-a="opt">Optimiser les photos</button></div></section>
 <section><h3>Clé de secours</h3><p>Elle permet de choisir un nouveau NIP si tu oublies le tien. Si tu l'as perdue, génère-en une nouvelle : l'ancienne cessera de fonctionner sur cet appareil.</p>
 <div class="acts"><button class="btn" data-a="newrec">Générer une nouvelle clé</button></div></section>
 <section><h3>Tout effacer</h3><p>Supprime tous les documents et le NIP de cet appareil. Une sauvegarde exportée reste utilisable.</p>
@@ -232,8 +234,9 @@ const CATS=[
  {k:'assu',n:'Assurance',a:'AS',c:'#2c5f7a'},
  {k:'gar',n:'Garantie',a:'GA',c:'#a14a12'},
  {k:'cert',n:'Certificat / acte',a:'CE',c:'#3c4a57'},
+ {k:'abo',n:'Abonnement',a:'AB',c:'#6a3d7a'},
  {k:'autre',n:'Autre',a:'DOC',c:'#6d6266'}];
-const PH={pass:'Passeport canadien',perm:'Permis du Québec',ramq:'Carte RAMQ',id:"Carte d'identité",nas:"Carte d'assurance sociale",cc:'Visa, Mastercard…',assu:'Assurance auto, habitation…',gar:'Ex. : laveuse, outil, téléviseur',cert:'Acte de naissance, mariage…',autre:''};
+const PH={abo:'Netflix, gym, cellulaire…',pass:'Passeport canadien',perm:'Permis du Québec',ramq:'Carte RAMQ',id:"Carte d'identité",nas:"Carte d'assurance sociale",cc:'Visa, Mastercard…',assu:'Assurance auto, habitation…',gar:'Ex. : laveuse, outil, téléviseur',cert:'Acte de naissance, mariage…',autre:''};
 const cat=k=>CATS.find(c=>c.k===k)||CATS[CATS.length-1];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const img=u=>typeof u==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(u)&&!/["'<>\s]/.test(u)?u:'';
@@ -273,8 +276,12 @@ function pd(s){if(!s||!/^\d{4}-\d{2}-\d{2}$/.test(s))return null;const[y,m,d]=s.
 function days(s){const d=pd(s);return d?Math.round((d-today0())/864e5):null}
 function fd(s){const d=pd(s);return d?d.toLocaleDateString('fr-CA',{year:'numeric',month:'long',day:'numeric'}):''}
 function fts(t){return new Date(t).toLocaleDateString('fr-CA',{year:'numeric',month:'long',day:'numeric'})}
-function badge(x){const n=days(x.exp);if(n==null)return'';const g=x.cat==='gar';if(n<0)return`<span class="bd x">${g?'Échue':'Expiré'}</span>`;if(n<=90)return`<span class="bd w">${n===0?"Aujourd'hui":'Dans '+n+' j'}</span>`;return''}
-function status(x){const n=days(x.exp);if(n==null)return'';const g=x.cat==='gar';if(n<0)return(g?'Garantie échue depuis ':'Expiré depuis ')+(-n)+' jour'+(n<-1?'s':'');if(n===0)return(g?'La garantie se termine':'Expire')+" aujourd'hui";return(g?'Garantie valide encore ':'Valide encore ')+n+' jour'+(n>1?'s':'')}
+function LB(k){const D={num:'Numéro',iss:"Date d'émission",exp:"Date d'expiration",ev:'Expiration',sh:'exp. ',past:'Expiré',st:['Expiré depuis ','Expire',"Valide encore "]};
+ if(k==='gar')return{...D,num:'No de série / facture',iss:"Date d'achat",exp:'Fin de la garantie',ev:'Fin de garantie',sh:'fin ',past:'Échue',st:['Garantie échue depuis ','La garantie se termine','Garantie valide encore ']};
+ if(k==='abo')return{...D,num:'No de compte / membre',iss:'Date de début',exp:'Prochain renouvellement',ev:'Renouvellement',sh:'renouv. ',past:'Échu',st:['Renouvellement passé depuis ','Renouvellement','Renouvellement dans ']};
+ if(k==='cc')return{...D,num:'4 derniers chiffres'};return D}
+function badge(x){const n=days(x.exp);if(n==null)return'';if(n<0)return`<span class="bd x">${LB(x.cat).past}</span>`;if(n<=90)return`<span class="bd w">${n===0?"Aujourd'hui":'Dans '+n+' j'}</span>`;return''}
+function status(x){const n=days(x.exp);if(n==null)return'';const t=LB(x.cat).st;if(n<0)return t[0]+(-n)+' jour'+(n<-1?'s':'');if(n===0)return t[1]+" aujourd'hui";return t[2]+n+' jour'+(n>1?'s':'')}
 
 /* --- écran NIP --- */
 const G={setup1:['Crée ton NIP','6 chiffres. Il chiffre tous tes documents. Note-le en lieu sûr : sans lui, rien ne peut être récupéré.'],setup2:['Confirme ton NIP','Entre-le une deuxième fois.'],unlock:['Mon portefeuille','Entre ton NIP'],old:['NIP actuel','Entre ton NIP actuel'],new1:['Nouveau NIP','Choisis 6 nouveaux chiffres'],new2:['Confirme le nouveau NIP','Entre-le une deuxième fois.']};
@@ -298,7 +305,7 @@ async function onPin(p){
   if(raw){await useDek(raw);await loadDocs();busy=false;showApp();return}
   /* ancien coffre : mise à niveau avec clé de secours */
   $('#gm').textContent='Mise à niveau du coffre…';
-  try{key=legacy;await loadDocs();const{vault,code}=await newVault(p);const recs=[];for(const d of docs)recs.push({id:d.id,...await enc(key,d)});await replaceAll(vault,recs,false);busy=false;showApp();showCode(code)}
+  try{key=legacy;await loadDocs();const{vault,code}=await newVault(p);const recs=[];for(const d of docs)recs.push(await encDoc(key,d));await replaceAll(vault,recs,false);busy=false;showApp();showCode(code)}
   catch(e){busy=false;lock();$('#gm').textContent='La mise à niveau a échoué. Réessaie.'}
   return}
  if(mode==='new1'){tmp=p;return gate('new2')}
@@ -312,8 +319,8 @@ function errTxt(e){if(!e)return'erreur inconnue';const n=e.name||'',m=e.message|
 function ymd(d){return`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`}
 function icsEsc(t){return String(t).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n')}
 function icsFold(l){const out=[];let cur='',len=0;for(const ch of l){const b=new TextEncoder().encode(ch).length;if(len+b>73){out.push(cur);cur=' ';len=1}cur+=ch;len+=b}out.push(cur);return out.join('\r\n')}
-function makeIcs(d){const g=d.cat==='gar',start=pd(d.exp),end=new Date(start);end.setDate(end.getDate()+1);
- const sum=`De votre Portefeuille: ${g?'Fin de garantie':'Expiration'} – ${d.title||cat(d.cat).n}`;
+function makeIcs(d){const start=pd(d.exp),end=new Date(start);end.setDate(end.getDate()+1);
+ const sum=`De votre Portefeuille: ${LB(d.cat).ev} – ${d.title||cat(d.cat).n}`;
  const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
  const alarm=(trig,txt)=>['BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${icsEsc(txt)}`,`TRIGGER:${trig}`,'END:VALARM'];
  return['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Mon portefeuille//FR','CALSCALE:GREGORIAN','METHOD:PUBLISH','BEGIN:VEVENT',
@@ -324,7 +331,21 @@ async function calendar(d,share){const name=`rappel-${(d.title||'document').norm
  const file=new File([makeIcs(d)],name,{type:'text/calendar'});
  if(share){try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e&&e.name==='AbortError')return}}
  const u=URL.createObjectURL(file),a=document.createElement('a');a.href=u;if(share)a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
-async function loadDocs(){docs=[];let bad=0;for(const r of await allDocs()){try{docs.push(await dec(key,r))}catch(_){bad++}}if(bad)setTimeout(()=>toast(bad+' document(s) illisible(s)'),300)}
+/* Format compact : JSON + photos JPEG en binaire, chiffrés ensemble, stockés en binaire (sans base64) */
+let sizes={};
+const bsz=x=>x==null?0:typeof x==='string'?Math.floor(x.length*3/4):x.byteLength||0;
+const recSize=r=>bsz(r.ct)+bsz(r.iv);
+function fmtB(n){return n<1048576?Math.max(1,Math.round(n/1024))+' Ko':(n/1048576).toFixed(1).replace('.',',')+' Mo'}
+function packDoc(d){const ph=(d.photos||[]).filter(p=>img(p)),meta={...d,photos:undefined,np:ph.length,pt:ph.map(p=>p.slice(5,p.indexOf(';')))},jb=te.encode(JSON.stringify(meta)),bins=ph.map(p=>ub64(p.slice(p.indexOf(',')+1)));
+ let n=4+jb.length;bins.forEach(b=>n+=4+b.length);const out=new Uint8Array(n),dv=new DataView(out.buffer);let o=0;dv.setUint32(o,jb.length);o+=4;out.set(jb,o);o+=jb.length;for(const b of bins){dv.setUint32(o,b.length);o+=4;out.set(b,o);o+=b.length}return out}
+function unpackDoc(u){const dv=new DataView(u.buffer,u.byteOffset,u.byteLength);let o=0;const jl=dv.getUint32(o);o+=4;const meta=JSON.parse(td.decode(u.subarray(o,o+jl)));o+=jl;const ph=[];
+ for(let i=0;i<(meta.np||0);i++){const l=dv.getUint32(o);o+=4;ph.push(`data:${/^image\/(jpeg|png|webp)$/.test(meta.pt&&meta.pt[i])?meta.pt[i]:'image/jpeg'};base64,`+b64(u.subarray(o,o+l)));o+=l}
+ delete meta.np;delete meta.pt;meta.photos=ph;return meta}
+async function encDoc(k,d){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,packDoc(d)));const r={id:d.id,f:2,iv,ct};sizes[d.id]=recSize(r);return r}
+async function decDoc(k,r){if(r.f!==2)return dec(k,r);const iv=typeof r.iv==='string'?ub64(r.iv):r.iv,ct=typeof r.ct==='string'?ub64(r.ct):r.ct;return unpackDoc(new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv},k,ct)))}
+async function loadDocs(){docs=[];sizes={};let bad=0;const old=[];for(const r of await allDocs()){try{const d=await decDoc(key,r);docs.push(d);sizes[d.id]=recSize(r);if(r.f!==2||typeof r.ct==='string')old.push(d)}catch(_){bad++}}
+ if(bad)setTimeout(()=>toast(bad+' document(s) illisible(s)'),300);
+ if(old.length){const k=key;setTimeout(async()=>{let n=0;for(const d of old){if(key!==k)return;try{await putDoc(await encDoc(k,d));n++}catch(_){}}if(n&&key===k&&!$('#set').classList.contains('hid'))setStorage()},800)}}
 $('#pad').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy)return;const v=b.dataset.k;last=Date.now();
  if(v==='del'){buf=buf.slice(0,-1);dots();return}
  if(v==='cx'){if(['old','new1','new2'].includes(mode)&&key&&!recovering){tmp='';showApp()}return}
@@ -358,19 +379,19 @@ function render(){
  $('#bk').classList.toggle('hid',!(docs.length&&(!lastBk||Date.now()-lastBk>30*864e5)));
  const used=CATS.filter(c=>docs.some(d=>d.cat===c.k));if(fcat!=='all'&&!used.some(c=>c.k===fcat))fcat='all';
  $('#chips').innerHTML=used.length>1?[{k:'all',n:'Tout'},...used].map(c=>`<button class="chip ${fcat===c.k?'on':''}" data-cat="${c.k}">${esc(c.n)}</button>`).join(''):'';
- $('#list').innerHTML=list.length?list.map(d=>{const c=cat(d.cat),p=img(d.photos&&d.photos[0]);return`<button class="it" data-id="${esc(d.id)}">${p?`<img class="th" src="${p}" alt="">`:`<span class="th" style="background:${c.c}">${c.a}</span>`}<span class="tx"><b>${esc(d.title||c.n)}</b><small>${esc(c.n)}${d.holder?' · '+esc(d.holder):''}${d.exp?' · '+(d.cat==='gar'?'fin ':'exp. ')+esc(fd(d.exp)):''}</small></span>${badge(d)}</button>`}).join('')
+ $('#list').innerHTML=list.length?list.map(d=>{const c=cat(d.cat),p=img(d.photos&&d.photos[0]);return`<button class="it" data-id="${esc(d.id)}">${p?`<img class="th" src="${p}" alt="">`:`<span class="th" style="background:${c.c}">${c.a}</span>`}<span class="tx"><b>${esc(d.title||c.n)}</b><small>${esc(c.n)}${d.holder?' · '+esc(d.holder):''}${d.exp?' · '+LB(d.cat).sh+esc(fd(d.exp)):''}</small></span>${badge(d)}</button>`}).join('')
   :`<div class="empty">${docs.length?'Aucun résultat.':'Ton portefeuille est vide.<br>Touche « + Ajouter » pour photographier ton premier document.'}</div>`}
 $('#q').addEventListener('input',e=>{q=e.target.value;render()});
 $('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(b){fcat=b.dataset.cat;render()}});
 $('#list').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)openDetail(b.dataset.id)});
 $('#fab').addEventListener('click',()=>openEdit(null));
 $('#lk').addEventListener('click',()=>lock());
-$('#st').addEventListener('click',()=>{setInfo();show('#set')});
+$('#st').addEventListener('click',()=>{setInfo();setStorage();show('#set')});
 $('#bk').addEventListener('click',()=>exportB());
 
 /* --- fiche --- */
-function openDetail(id){cur=docs.find(d=>d.id===id);if(!cur)return;const d=cur,c=cat(d.cat),g=d.cat==='gar';
- const rows=[['Type',c.n],['Titulaire',d.holder],[d.cat==='cc'?'4 derniers chiffres':g?'No de série / facture':'Numéro',d.num],[g?"Date d'achat":"Date d'émission",fd(d.iss)],[g?'Fin de la garantie':"Date d'expiration",fd(d.exp)],['Statut',status(d)],['Notes',d.notes]].filter(r=>r[1]);
+function openDetail(id){cur=docs.find(d=>d.id===id);if(!cur)return;const d=cur,c=cat(d.cat),l=LB(d.cat);
+ const rows=[['Type',c.n],['Titulaire',d.holder],[l.num,d.num],[l.iss,fd(d.iss)],[l.exp,fd(d.exp)],['Statut',status(d)],['Notes',d.notes],['Espace',sizes[d.id]?fmtB(sizes[d.id])+((d.photos||[]).length?` (${d.photos.length} photo${d.photos.length>1?'s':''})`:''):'']].filter(r=>r[1]);
  $('#dt').textContent=d.title||c.n;
  const ph=(d.photos||[]).map((p,i)=>img(p)?`<img src="${img(p)}" data-v="${i}" alt="Photo ${i+1}">`:'').join('');
  $('#dbody').innerHTML=(ph?`<div class="gal">${ph}</div><p class="hint" style="margin:-4px 0 8px">Touche une photo pour l’agrandir ou la retoucher.</p>`:'')+badge(d)+`<dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl><div class="acts">${d.num?'<button class="btn" data-a="copy">Copier le numéro</button>':''}${d.exp&&days(d.exp)>=0?'<button class="btn" data-a="cal">Rappel au calendrier</button>':''}<button class="btn" data-a="edit">Modifier</button><button class="btn d" data-a="del">Supprimer</button></div>${d.exp&&days(d.exp)>=0?'<p class="hint">Rappels : 30 jours avant et la veille, à 9 h. Calendrier ne s’ouvre pas? <button class="lnk2" data-a="calshare">Partager le fichier du rappel</button></p>':''}`;
@@ -381,12 +402,12 @@ $('#detail').addEventListener('click',async e=>{if(!cur)return;const v=e.target.
  else if(a==='copy'){try{navigator.clipboard.writeText(cur.num).then(()=>toast('Numéro copié'),()=>toast('Copie refusée'))}catch(_){toast('Copie refusée')}}
  else if(a==='edit')openEdit(cur);
  else if(a==='cal'||a==='calshare')calendar(cur,a==='calshare');
- else if(a==='del'){const d=cur;if(await ask(`Supprimer « ${d.title||cat(d.cat).n} »? C'est définitif.`,'Supprimer')){try{await delDoc(d.id);docs=docs.filter(x=>x.id!==d.id);cur=null;hide('#detail');render();toast('Supprimé')}catch(_){toast('Suppression impossible')}}}});
+ else if(a==='del'){const d=cur;if(await ask(`Supprimer « ${d.title||cat(d.cat).n} »? C'est définitif.`,'Supprimer')){try{await delDoc(d.id);delete sizes[d.id];docs=docs.filter(x=>x.id!==d.id);cur=null;hide('#detail');render();toast('Supprimé')}catch(_){toast('Suppression impossible')}}}});
 let vwIdx=0;
 $('#vw').addEventListener('click',e=>{if(e.target.closest('#vwEdit'))return;hide('#vw');$('#vimg').removeAttribute('src')});
 $('#vwEdit').addEventListener('click',async()=>{const d=cur,i=vwIdx;if(!d||!key||!d.photos||!d.photos[i])return;hide('#vw');$('#vimg').removeAttribute('src');
  const v=await editPhoto(d.photos[i]);if(!v||!key||cur!==d)return;const nd={...d,photos:[...d.photos],upd:Date.now()};nd.photos[i]=v;
- try{await putDoc({id:nd.id,...await enc(key,nd)});const k=docs.findIndex(x=>x.id===nd.id);if(k>=0)docs[k]=nd;cur=nd;render();openDetail(nd.id);toast('Photo mise à jour')}catch(_){toast('Erreur d’enregistrement')}});
+ try{await putDoc(await encDoc(key,nd));const k=docs.findIndex(x=>x.id===nd.id);if(k>=0)docs[k]=nd;cur=nd;render();openDetail(nd.id);toast('Photo mise à jour')}catch(_){toast('Erreur d’enregistrement')}});
 
 /* --- ajout / modification --- */
 $('#fcat').innerHTML=CATS.map(c=>`<option value="${c.k}">${esc(c.n)}</option>`).join('');
@@ -394,7 +415,7 @@ function newId(){return crypto.randomUUID?crypto.randomUUID():Date.now().toStrin
 function openEdit(d){edit=d?{...d,photos:[...(d.photos||[])]}:{id:newId(),cat:fcat!=='all'?fcat:'pass',title:'',holder:'',num:'',iss:'',exp:'',notes:'',photos:[]};
  $('#et').textContent=d?'Modifier':'Nouveau document';$('#fcat').value=edit.cat;
  ['title','holder','num','iss','exp','notes'].forEach(k=>$('#f'+k).value=edit[k]||'');labels();photos();show('#edit')}
-function labels(){const k=$('#fcat').value,g=k==='gar',cc=k==='cc',n=$('#fnum');$('#lnum').textContent=cc?'4 derniers chiffres':g?'No de série / facture':'Numéro';n.maxLength=cc?4:80;n.inputMode=cc?'numeric':'text';$('#hnum').classList.toggle('hid',!cc);$('#liss').textContent=g?"Date d'achat":"Date d'émission";$('#lexp').textContent=g?'Fin de la garantie':"Date d'expiration";$('#ftitle').placeholder=PH[k]||''}
+function labels(){const k=$('#fcat').value,cc=k==='cc',n=$('#fnum'),l=LB(k);$('#lnum').textContent=l.num;n.maxLength=cc?4:80;n.inputMode=cc?'numeric':'text';$('#hnum').classList.toggle('hid',!cc);$('#liss').textContent=l.iss;$('#lexp').textContent=l.exp;$('#ftitle').placeholder=PH[k]||''}
 function photos(){$('#fph').innerHTML=edit.photos.map((p,i)=>img(p)?`<div><img src="${img(p)}" data-ed="${i}" alt="Photo ${i+1}, toucher pour retoucher"><button type="button" class="rm" data-rm="${i}" aria-label="Retirer la photo">×</button></div>`:'').join('')+'<button type="button" class="add" id="addp">+ Photo</button>'}
 /* --- retouche photo : recadrer, pivoter, redresser (4 coins), lisibilité --- */
 const PE={drag:null};
@@ -485,13 +506,26 @@ $('#ecancel').addEventListener('click',()=>{edit=null;hide('#edit')});
 $('#ef').addEventListener('submit',async e=>{e.preventDefault();if(!key||!edit)return;const k=$('#fcat').value,d={...edit,cat:k};
  ['title','holder','num','iss','exp','notes'].forEach(f=>d[f]=$('#f'+f).value.trim());if(k==='cc')d.num=d.num.replace(/\D/g,'').slice(-4);if(!d.title)d.title=cat(k).n;d.upd=Date.now();
  const btn=$('#save');btn.disabled=true;
- try{await putDoc({id:d.id,...await enc(key,d)});const i=docs.findIndex(x=>x.id===d.id);if(i>=0)docs[i]=d;else docs.push(d);edit=null;hide('#edit');render();if(cur&&cur.id===d.id)openDetail(d.id);toast('Enregistré')}
+ try{await putDoc(await encDoc(key,d));const i=docs.findIndex(x=>x.id===d.id);if(i>=0)docs[i]=d;else docs.push(d);edit=null;hide('#edit');render();if(cur&&cur.id===d.id)openDetail(d.id);toast('Enregistré')}
  catch(err){toast(err&&err.name==='QuotaExceededError'?'Espace plein : retire des photos':'Erreur d’enregistrement')}finally{btn.disabled=false}});
 
 /* --- réglages, sauvegarde --- */
+async function setStorage(){const el=$('#stinfo');try{const recs=await allDocs();let tot=0;for(const r of recs){const z=recSize(r);tot+=z;sizes[r.id]=z}
+ const np=docs.reduce((a,d)=>a+(d.photos||[]).length,0),top=[...docs].sort((a,b)=>(sizes[b.id]||0)-(sizes[a.id]||0)).filter(d=>sizes[d.id]>0).slice(0,3);
+ let t=`${docs.length} document${docs.length>1?'s':''} · ${np} photo${np>1?'s':''} · ${fmtB(tot)}${np?` (environ ${fmtB(tot/np)} par photo)`:''}.`;
+ if(top.length)t+=` Les plus lourds : ${top.map(d=>`${d.title||cat(d.cat).n} (${fmtB(sizes[d.id])})`).join(', ')}.`;
+ try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();if(e&&e.usage)t+=` Espace total de l’app sur ce téléphone, cache compris : ${fmtB(e.usage)}.`}}catch(_){}
+ el.textContent=t}catch(_){el.textContent='Calcul impossible.'}}
+/* Optimisation : photos ramenées à 1400 px max, JPEG 78 %, remplacées seulement si le résultat est plus léger */
+async function optimize(){if(!key)return;const k=key;let before=0,after=0,changed=0;
+ for(const d of [...docs]){if(key!==k)return;const ph=d.photos||[];if(!ph.length)continue;const np=[];let any=false;
+  for(const p of ph){try{const im=await loadImg(p),c=toCanvas(im,im.naturalWidth,im.naturalHeight,1400),u=c.toDataURL('image/jpeg',.78);if(u.length<p.length*.92){np.push(u);any=true;before+=p.length;after+=u.length}else np.push(p)}catch(_){np.push(p)}}
+  if(any){const nd={...d,photos:np};try{await putDoc(await encDoc(k,nd));const i=docs.findIndex(x=>x.id===nd.id);if(i>=0)docs[i]=nd;changed++}catch(_){}}
+  $('#stinfo').textContent=`Optimisation en cours… ${changed} document${changed>1?'s':''} allégé${changed>1?'s':''}`}
+ await setStorage();render();toast(changed?`Gain : environ ${fmtB((before-after)*3/4)}`:'Les photos sont déjà optimisées')}
 function setInfo(){$('#bkinfo').textContent=`Dernière sauvegarde : ${lastBk?fts(lastBk):'jamais'}. Le fichier est chiffré et s'ouvre seulement avec la clé de secours en vigueur au moment de la sauvegarde, jamais avec le NIP : même volé, il reste illisible. Choisis « Enregistrer dans Fichiers » et range-le dans iCloud Drive : c'est ta seule copie si le téléphone efface les données de l'app.`}
 async function exportB(){
- try{const cv=await getMeta('vault'),vault=cv&&cv.v===2?{v:2,rec:cv.rec}:cv,recs=await allDocs(),n=new Date(),ds=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+ try{const cv=await getMeta('vault'),vault=cv&&cv.v===2?{v:2,rec:cv.rec}:cv,recs=(await allDocs()).map(r=>{const o={id:r.id,iv:typeof r.iv==='string'?r.iv:b64(r.iv),ct:typeof r.ct==='string'?r.ct:b64(r.ct)};if(r.f)o.f=r.f;return o}),n=new Date(),ds=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
   const name=`portefeuille-sauvegarde-${ds}.json`,json=JSON.stringify({app:'portefeuille',v:1,date:n.toISOString(),vault,docs:recs});
   const file=new File([json],name,{type:'application/json'});
   if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file],title:'Sauvegarde du portefeuille'});
@@ -505,12 +539,13 @@ $('#bfile').addEventListener('change',async e=>{const f=e.target.files[0];e.targ
  if(V&&V.v===2&&okW(V.rec)){vault={v:2,rec:cw(V.rec)};if(okW(V.pin))vault.pin=cw(V.pin)}
  else if(V&&str(V.salt)&&okIt(V.iter)&&V.check&&str(V.check.iv)&&str(V.check.ct))vault={salt:V.salt,iter:Number(V.iter),check:{iv:V.check.iv,ct:V.check.ct}};
  if(!o||o.app!=='portefeuille'||!vault||!Array.isArray(o.docs))return toast('Ce n’est pas une sauvegarde du portefeuille');
- const recs=o.docs.filter(r=>r&&typeof r.id==='string'&&typeof r.iv==='string'&&typeof r.ct==='string');
+ let recs;try{recs=o.docs.filter(r=>r&&typeof r.id==='string'&&typeof r.iv==='string'&&typeof r.ct==='string').map(r=>r.f===2?{id:r.id,f:2,iv:ub64(r.iv),ct:ub64(r.ct)}:{id:r.id,iv:r.iv,ct:r.ct})}catch(_){return toast('Fichier invalide')}
  if(!await ask(`Remplacer le contenu actuel par cette sauvegarde (${recs.length} document${recs.length>1?'s':''})? ${vault.v===2&&!vault.pin?'Il faudra ensuite entrer la clé de secours de cette sauvegarde.':'Il faudra ensuite entrer le NIP de la sauvegarde.'}`,'Restaurer'))return;
  try{await replaceAll(vault,recs,true);fails={n:0,until:0};await setMeta('fails',fails);lock();if(vault.v===2&&!vault.pin)openRec(true);else $('#gm').textContent='Sauvegarde restaurée. Entre le NIP de la sauvegarde.'}catch(_){toast('Restauration impossible')}});
 async function wipe(){try{await clearAll()}catch(_){}if(dekRaw)dekRaw.fill(0);dekRaw=null;recovering=false;key=null;docs=[];fails={n:0,until:0};lastBk=0;gate('setup1')}
 $('#set').addEventListener('click',async e=>{const a=e.target.closest('[data-a]')?.dataset.a;
  if(a==='back')hide('#set');else if(a==='exp')exportB();else if(a==='imp')$('#bfile').click();else if(a==='pin'){tmp='';gate('old')}else if(a==='lock')lock();
+ else if(a==='opt'&&await ask('Optimiser toutes les photos? Elles seront ramenées à 1400 pixels au plus et recompressées. C’est définitif : fais une sauvegarde avant si tu veux garder les originales.','Optimiser')){const b=e.target.closest('[data-a]');b.disabled=true;try{await optimize()}finally{b.disabled=false}}
  else if(a==='newrec'&&dekRaw&&await ask('Générer une nouvelle clé de secours? L’ancienne cessera de fonctionner ici. Tes sauvegardes déjà faites s’ouvriront seulement avec l’ancienne clé : refais une sauvegarde ensuite.','Générer')){try{const v=await getMeta('vault'),code=genCode();v.rec=await wrap(normCode(code),dekRaw,ITER_REC);await setMeta('vault',v);showCode(code)}catch(_){toast('Impossible de générer la clé')}}
  else if(a==='wipe'&&await ask('Effacer définitivement tous les documents et le NIP de cet appareil?','Tout effacer'))wipe()});
 
