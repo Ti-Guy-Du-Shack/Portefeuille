@@ -20,6 +20,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
+html,button{touch-action:manipulation}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,'Segoe UI',Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -38,7 +39,8 @@ button{cursor:pointer}
 .pad{display:grid;grid-template-columns:repeat(3,76px);gap:16px 22px;justify-content:center}
 .pad.dim{opacity:.35;pointer-events:none}
 .pad button{width:76px;height:76px;border-radius:50%;border:0;background:rgba(255,255,255,.13);font-size:28px;font-weight:600;color:#fff}
-.pad button:active{background:rgba(255,255,255,.3)}
+.pad button:active,.pad button.hit{background:rgba(255,255,255,.3)}
+.pad button{touch-action:none;-webkit-user-select:none;user-select:none}
 .pad .tx{background:none;font-size:15px;font-weight:700}
 .glinks{display:flex;justify-content:center;gap:18px;margin-top:20px;flex-wrap:wrap}
 .lnk{background:none;border:0;color:#f3d9de;text-decoration:underline;font-size:14px;min-height:44px}
@@ -346,7 +348,9 @@ async function decDoc(k,r){if(r.f!==2)return dec(k,r);const iv=typeof r.iv==='st
 async function loadDocs(){docs=[];sizes={};let bad=0;const old=[];for(const r of await allDocs()){try{const d=await decDoc(key,r);docs.push(d);sizes[d.id]=recSize(r);if(r.f!==2||typeof r.ct==='string')old.push(d)}catch(_){bad++}}
  if(bad)setTimeout(()=>toast(bad+' document(s) illisible(s)'),300);
  if(old.length){const k=key;setTimeout(async()=>{let n=0;for(const d of old){if(key!==k)return;try{await putDoc(await encDoc(k,d));n++}catch(_){}}if(n&&key===k&&!$('#set').classList.contains('hid'))setStorage()},800)}}
-$('#pad').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy)return;const v=b.dataset.k;last=Date.now();
+// Touche prise dès le contact du doigt : évite les chiffres ignorés (double-toucher) sur iPhone
+$('#pad').addEventListener('click',e=>e.preventDefault());
+$('#pad').addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b||busy)return;e.preventDefault();b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),120);const v=b.dataset.k;last=Date.now();
  if(v==='del'){buf=buf.slice(0,-1);dots();return}
  if(v==='cx'){if(['old','new1','new2'].includes(mode)&&key&&!recovering){tmp='';showApp()}return}
  if(!/^\d$/.test(v)||buf.length>=6||fails.until>Date.now())return;
